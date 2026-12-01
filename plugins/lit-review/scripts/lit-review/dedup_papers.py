@@ -3,7 +3,7 @@
 # dependencies = ["rapidfuzz"]
 # ///
 """
-Deduplicate papers from multiple sources using DOI and fuzzy title matching.
+Deduplicate papers from multiple sources using DOI, arXiv id and fuzzy title matching.
 
 Usage:
     uv run dedup_papers.py --input-dir raw_results/ --output deduplicated.json [--threshold 0.85]
@@ -20,6 +20,8 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
+from paper_ids import arxiv_key
+
 ID_KEYS = ("doi", "arxiv_id", "post_id", "paperId", "title")
 
 
@@ -31,56 +33,62 @@ def normalize_title(title: str) -> str:
 
 def deduplicate_papers(papers: list[dict], threshold: float = 0.85) -> list[dict]:
     """Deduplicate in one pass: a record is a duplicate if its DOI was seen, else if its
+    arXiv id (version suffix stripped, see paper_ids.arxiv_key) was seen, else if its
     normalized title fuzzy-matches a seen title at >= threshold. Duplicates are merged
     into the first record (existing non-empty values win, new keys fill gaps, id keys
     are left alone), so a paper found by both arXiv and Semantic Scholar keeps pdf_url
     and citationCount under its arXiv file stem."""
     seen_dois: dict[str, int] = {}
+    seen_arxiv: dict[str, int] = {}
     seen_titles: list[tuple[str, int]] = []  # (normalized title, index)
     deduplicated: list[dict] = []
     duplicates_removed = 0
 
-    def merge_into(existing_idx: int, paper: dict, doi: str | None, normalized: str) -> None:
+    def register(idx: int, doi: str | None, arxiv: str | None, normalized: str) -> None:
+        # setdefault: the first record to claim a key keeps it.
+        if doi:
+            seen_dois.setdefault(doi, idx)
+        if arxiv:
+            seen_arxiv.setdefault(arxiv, idx)
+        if normalized:
+            seen_titles.append((normalized, idx))
+
+    def find_title_match(normalized: str) -> int | None:
+        for seen_title, idx in seen_titles:
+            # token_sort_ratio also matches reordered words
+            if fuzz.token_sort_ratio(normalized, seen_title) / 100 >= threshold:
+                return idx
+        return None
+
+    for paper in papers:
+        doi = (paper.get("doi") or "").lower() or None
+        arxiv = arxiv_key(paper)
+        normalized = normalize_title(paper.get("title") or "")
+
+        existing_idx = None
+        if doi and doi in seen_dois:
+            existing_idx = seen_dois[doi]
+        elif arxiv and arxiv in seen_arxiv:
+            existing_idx = seen_arxiv[arxiv]
+        elif normalized:
+            existing_idx = find_title_match(normalized)
+
+        if existing_idx is None:
+            register(len(deduplicated), doi, arxiv, normalized)
+            deduplicated.append(paper)
+            continue
+
         existing = deduplicated[existing_idx]
         for k, v in paper.items():
             # Never fill in the keys that paper_ids.get_paper_id reads: the file stem
             # must stay what the first record alone would have produced.
             if k not in ID_KEYS and existing.get(k) in (None, "", []):
                 existing[k] = v
-        # Register the duplicate's own keys too, so a third record carrying its DOI or
-        # title (arXiv preprint title vs. published title) folds into the same entry.
-        if doi and doi not in seen_dois:
-            seen_dois[doi] = existing_idx
-        if normalized:
-            seen_titles.append((normalized, existing_idx))
-
-    for paper in papers:
-        doi = (paper.get("doi") or "").lower() or None
-        normalized = normalize_title(paper.get("title") or "")
-
-        if doi and doi in seen_dois:
-            merge_into(seen_dois[doi], paper, doi, normalized)
-            duplicates_removed += 1
-            continue
-
-        if normalized:
-            duplicate_idx = None
-            for seen_title, idx in seen_titles:
-                # token_sort_ratio also matches reordered words
-                if fuzz.token_sort_ratio(normalized, seen_title) / 100 >= threshold:
-                    duplicate_idx = idx
-                    break
-            if duplicate_idx is not None:
-                merge_into(duplicate_idx, paper, doi, normalized)
-                duplicates_removed += 1
-                continue
-
-        index = len(deduplicated)
-        if doi:
-            seen_dois[doi] = index
-        if normalized:
-            seen_titles.append((normalized, index))
-        deduplicated.append(paper)
+        # Register the duplicate's own keys too, so a third record carrying its DOI,
+        # arXiv id or title (arXiv preprint title vs. published title) folds into the
+        # same entry.
+        register(existing_idx, doi, arxiv, normalized)
+        duplicates_removed += 1
 
     print(f"  Removed {duplicates_removed} duplicates", file=sys.stderr)
     return deduplicated
