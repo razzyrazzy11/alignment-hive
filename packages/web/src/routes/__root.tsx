@@ -11,6 +11,7 @@ import { getAuth } from "@workos/authkit-tanstack-react-start";
 import appCssUrl from "../app.css?url";
 import { useEffect } from "react";
 import { ensureBotId } from "@/lib/booking/botid-client";
+import { NotFoundPage } from "@/components/status-pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ConvexReactClient } from "convex/react";
@@ -52,8 +53,12 @@ export const Route = createRootRouteWithContext<{
       { rel: "icon", href: "/favicon-16.png", type: "image/png", sizes: "16x16" },
     ],
   }),
+  // The document lives in shellComponent, not component, so it also wraps the
+  // error and not-found pages when the root route itself fails (e.g. beforeLoad
+  // throws): without it those render with no <head>, so no CSS and no hydration.
+  shellComponent: RootDocument,
   component: RootComponent,
-  notFoundComponent: () => <div>Not Found</div>,
+  notFoundComponent: NotFoundPage,
   beforeLoad: async (ctx) => {
     const { userId, token } = await fetchWorkosAuth();
 
@@ -72,11 +77,7 @@ function RootComponent() {
     void ensureBotId();
   }, []);
 
-  return (
-    <RootDocument>
-      <Outlet />
-    </RootDocument>
-  );
+  return <Outlet />;
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {

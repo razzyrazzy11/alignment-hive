@@ -104,5 +104,5 @@ The app automatically respects system dark mode preference via CSS `prefers-colo
 
 - [ ] **WorkOS Branding**: Configure login page in [WorkOS Dashboard](https://dashboard.workos.com) → Organizations → Branding
 - [ ] **Meta Tags**: Add Open Graph and social sharing metadata
-- [ ] **Error Pages**: Create dedicated error pages for failure scenarios
+- [x] **Error Pages**: 404 and error pages in `src/components/status-pages.tsx`, wired as the router defaults
 - [ ] **Dashboard**: Build `/authenticated/*` routes for post-login experience

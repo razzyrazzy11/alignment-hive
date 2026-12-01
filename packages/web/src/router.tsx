@@ -13,41 +13,7 @@ import {
 } from "@workos/authkit-tanstack-react-start/client";
 import { useCallback, useMemo } from "react";
 import { routeTree } from "./routeTree.gen";
-import { Button } from "@alignment-hive/ui";
-
-function DefaultErrorComponent({
-  error: thrown,
-  reset,
-}: {
-  error: unknown;
-  reset: () => void;
-}) {
-  const isDev = process.env.NODE_ENV === "development";
-  const error = thrown instanceof Error ? thrown : new Error(String(thrown));
-
-  return (
-    <div className="p-8 max-w-xl mx-auto">
-      <h1 className="text-2xl font-semibold mb-4">Something went wrong</h1>
-      <p className="text-muted-foreground mb-4">
-        An unexpected error occurred. Please try again.
-      </p>
-      <Button onClick={reset}>Try again</Button>
-      {/* The message is shown in production too: a failure that only
-          reproduces on a phone is otherwise undiagnosable (no devtools).
-          The stack stays dev-only. */}
-      <details className="mt-6" open={isDev}>
-        <summary className="cursor-pointer text-muted-foreground">
-          Error details
-        </summary>
-        <pre className="mt-2 p-4 bg-muted rounded-md overflow-auto text-sm whitespace-pre-wrap">
-          {isDev
-            ? error.stack || error.message
-            : `${error.name}: ${error.message}`}
-        </pre>
-      </details>
-    </div>
-  );
-}
+import { ErrorPage, NotFoundPage } from "./components/status-pages";
 
 export function getRouter() {
   const CONVEX_URL = import.meta.env.VITE_CONVEX_URL;
@@ -72,10 +38,8 @@ export function getRouter() {
     defaultPreload: "intent",
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
-    defaultErrorComponent: ({ error, reset }) => (
-      <DefaultErrorComponent error={error} reset={reset} />
-    ),
-    defaultNotFoundComponent: () => <p>not found</p>,
+    defaultErrorComponent: ErrorPage,
+    defaultNotFoundComponent: NotFoundPage,
     context: { queryClient, convexClient: convex, convexQueryClient },
     Wrap: ({ children }) => (
       <AuthKitProvider>
